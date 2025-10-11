@@ -81,7 +81,7 @@
 --
 -- To get back the textual value of a symbol, use `unintern`:
 --
--- >>> Symbolize.unintern hello
+-- >>> Symbolize.unintern @Text hello
 -- "hello"
 --
 -- If you want to check whether a string is currently interned, use `lookup`:
@@ -104,7 +104,7 @@
 -- >>> System.Mem.performGC
 -- >>> Symbolize.globalSymbolTableSize
 -- 5
--- >>> [unintern (intern (show x)) | x <- [1..5]]
+-- >>> [unintern @Text (intern (show x)) | x <- [1..5]]
 -- ["1","2","3","4","5"]
 -- >>> Symbolize.globalSymbolTableSize
 -- 10
@@ -113,13 +113,13 @@
 --
 -- >>> System.Mem.performGC
 -- >>> Symbolize.globalSymbolTableSize
--- 5
+-- 10
 --
 -- For deeper introspection, you can look at the Show instance of the global symbol table:
 -- /(Note that the exact format is subject to change.)/
 --
 -- >>> Symbolize.globalSymbolTable
--- GlobalSymbolTable { size = 5, symbols = ["Brie","Camembert","Roquefort","hello","world"] }
+-- GlobalSymbolTable { size = 10, symbols = ["1","2","3","4","5","Brie","Camembert","Roquefort","hello","world"] }
 module Symbolize
   ( -- * Symbol
     Symbol (..),
@@ -422,7 +422,7 @@ textualFromBA# :: (Textual str) => ByteArray# -> str
 {-# INLINE textualFromBA# #-}
 textualFromBA# ba# = Textual.fromShortText (Text.Short.Unsafe.fromShortByteStringUnsafe (SBS ba#))
 
--- | This `Data` instance follows the same implementation as the one for 
+-- | This `Data` instance follows the same implementation as the one for
 -- `Text` and `ShortText`: It pretends `Symbol` is a a collection holding a `[Char]`.
 --
 -- @since 1.0.1.0
