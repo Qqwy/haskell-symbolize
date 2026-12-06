@@ -60,17 +60,23 @@ newtype Hash = Hash {hashToInt :: Int}
 instance Show GlobalSymbolTable where
   -- SAFETY: We're only reading, and do not care about performance here.
   show (GlobalSymbolTable table _) = System.IO.Unsafe.unsafePerformIO $ do
-    MVar.withMVar table $ \(SymbolTable symtab) -> do
+    MVar.withMVarMasked table $ \(SymbolTable symtab) -> do
       elems <- fmap snd <$> HashTable.toList symtab
       let contents = Data.List.sort $ map Accursed.shortTextFromBA $ foldMap aliveWeaks elems
       pure $ "GlobalSymbolTable { size = " <> show (length contents) <> ", symbols = " <> show contents <> " }"
 
+-- All accesses to the table mask asynchronous exceptions
+-- ('MVar.withMVarMasked', not 'MVar.withMVar', which runs its action
+-- unmasked): a thread killed half way through an update would leave
+-- the hash table broken (e.g. during a resize, with its entry count
+-- past the end of its arrays). The table operations never block, so
+-- they can't be interrupted while masked, and can't deadlock.
 insertGlobal :: ByteArray# -> IO ByteArray
 {-# INLINE insertGlobal #-}
 insertGlobal ba# = do
   GlobalSymbolTable gsymtab sipkey <- globalSymbolTable
   let !hash = calculateHash sipkey ba#
-  MVar.withMVar gsymtab $ \table -> do
+  MVar.withMVarMasked gsymtab $ \table -> do
     res <- lookup ba# sipkey table
     case res of
       Just ba -> pure ba
@@ -83,13 +89,13 @@ lookupGlobal :: ByteArray# -> IO (Maybe ByteArray)
 {-# INLINE lookupGlobal #-}
 lookupGlobal ba# = do
   GlobalSymbolTable gsymtab sipkey <- globalSymbolTable
-  MVar.withMVar gsymtab (lookup ba# sipkey)
+  MVar.withMVarMasked gsymtab (lookup ba# sipkey)
 
 removeGlobal :: Hash -> IO ()
 {-# INLINE removeGlobal #-}
 removeGlobal !key = do
   GlobalSymbolTable gsymtab _ <- globalSymbolTable
-  MVar.withMVar gsymtab (remove key)
+  MVar.withMVarMasked gsymtab (remove key)
 
 insert :: Hash -> WeakSymbol -> SymbolTable -> IO ()
 {-# INLINE insert #-}
@@ -150,7 +156,7 @@ globalSymbolTable' = unsafePerformIO $ do
 globalSymbolTableSize :: IO Word
 globalSymbolTableSize = do
   GlobalSymbolTable gsymtab _ <- globalSymbolTable
-  MVar.withMVar gsymtab $ \(SymbolTable table) -> do
+  MVar.withMVarMasked gsymtab $ \(SymbolTable table) -> do
     elems <- HashTable.toList table
     let size = fromIntegral (length elems)
     pure size

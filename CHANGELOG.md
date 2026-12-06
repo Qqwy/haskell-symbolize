@@ -8,6 +8,15 @@ and this project adheres to the
 
 ## Unreleased
 
+- Fix the global symbol table being corrupted when a thread is killed
+  (e.g. by `killThread`, `timeout` or `cancel`) while it interns or
+  removes a symbol. The table was updated inside `withMVar`, which leaves
+  asynchronous exceptions unmasked, so an update could stop half way;
+  e.g. when killed during a resize, the table kept writing past the end of
+  its arrays afterwards, leading to lookups missing live symbols (equal
+  texts interning to unequal symbols) or crashes. All table accesses now
+  use `withMVarMasked`; they never block, so this cannot deadlock.
+
 ## 1.0.3.1
 
 - Fix typo in documentation of `globalSymbolTable`
